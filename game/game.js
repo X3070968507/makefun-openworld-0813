@@ -140,7 +140,7 @@ const S = {
   vehicle: null, // 'cart' | 'boat'
   cart: { x: 830, y: 1620, a: -0.5 },
   boat: { x: 470, y: 1960, a: 0.4 },
-  clickTarget: null,
+  clickTarget: null, dust: [],
 };
 const keys = {};
 addEventListener('keydown', e => {
@@ -215,7 +215,11 @@ function update(dt) {
     p.walk += dt * (S.vehicle ? 4 : 11);
     if (S.vehicle === 'cart') { S.cart.x = p.x; S.cart.y = p.y; S.cart.a = Math.atan2(dy, dx); }
     if (S.vehicle === 'boat') { S.boat.x = p.x; S.boat.y = p.y; S.boat.a = Math.atan2(dy, dx); }
+    if ((S.vehicle || keys.shift) && rnd() < 0.55)
+      S.dust.push({ x: p.x - dx / len * 30 + rr(-12, 12), y: p.y + 22 + rr(-5, 5), r: rr(6, 13), life: 0.7 });
   }
+  for (const d of S.dust) { d.life -= dt; d.r += dt * 26; d.y -= dt * 14; }
+  S.dust = S.dust.filter(d => d.life > 0);
   for (const c of coins) if (!c.got && dist(p.x, p.y, c.x, c.y) < 42) { c.got = true; S.coins++; say('Sun-coin collected (' + S.coins + ')'); }
   for (const n of npcs) {
     n.t -= dt;
@@ -660,8 +664,10 @@ function drawHUD() {
   ctx.fillText(S.won ? 'All parcels delivered, all beacons lit!' : q ? q.text : '', 38, 82);
   ctx.font = '18px Georgia, serif'; ctx.fillStyle = '#aed6f1';
   const done = S.quest, total = QUESTS.length;
+  const targetDist = q && !S.won ? Math.round(dist(S.player.x, S.player.y, lm(q.at).x, lm(q.at).y) / 10) : 0;
   ctx.fillText('Quest ' + Math.min(done + 1, total) + '/' + total + '   Sun-coins ' + S.coins + '/' + coins.length +
-    '   Time ' + fmtTime(S.timer) + (S.vehicle ? '   Riding: ' + S.vehicle : S.carrying ? '   Carrying parcel' : ''), 38, 112);
+    '   Time ' + fmtTime(S.timer) + (targetDist ? '   Objective ' + targetDist + 'm' : '') +
+    (S.vehicle ? '   Riding: ' + S.vehicle : S.carrying ? '   Carrying parcel' : ''), 38, 112);
   /* progress pips */
   for (let i = 0; i < total; i++) {
     ctx.fillStyle = i < done ? '#2ecc71' : i === done ? '#ffd23f' : 'rgba(255,255,255,0.3)';
@@ -759,6 +765,10 @@ function render() {
                   ...trees.filter(vis).map(t => ({ y: t.y, f: () => drawTree(t) }))];
   sorted.sort((a, b) => a.y - b.y).forEach(o => o.f());
   drawRouteOverlay();
+  for (const d of S.dust) {
+    ctx.fillStyle = 'rgba(226,205,160,' + (d.life * 0.55).toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill();
+  }
   if (S.vehicle !== 'boat') drawBoat(S.boat.x, S.boat.y, S.boat.a, '#2471a3', true);
   if (S.vehicle !== 'cart') drawCart(S.cart.x, S.cart.y, S.cart.a);
   for (const n of npcs) if (vis(n)) drawPerson(n.x, n.y, n.c, 1, n.ph, true, false);
@@ -788,6 +798,7 @@ function render() {
     ctx.fillStyle = 'rgba(70,100,140,0.16)'; ctx.fillRect(0, 0, VW, VH);
   }
   drawHUD();
+  drawObjectiveArrow(cam);
   if (S.won || S.lost) {
     ctx.fillStyle = 'rgba(12,22,38,0.68)'; ctx.fillRect(0, 0, VW, VH);
     ctx.fillStyle = 'rgba(253,246,227,0.97)'; rr2(VW / 2 - 380, VH / 2 - 190, 760, 380, 26); ctx.fill();
@@ -807,6 +818,24 @@ function render() {
       ctx.rotate(i); ctx.fillRect(-7, -3, 14, 6); ctx.restore();
     }
   }
+}
+
+/* Edge arrow pointing at the objective when it is off-screen. */
+function drawObjectiveArrow(cam) {
+  const q = QUESTS[S.quest];
+  if (!q || S.won) return;
+  const target = lm(q.at);
+  const sx = VW / 2 + (target.x - cam.x) * S.zoom, sy = VH / 2 + (target.y - cam.y) * S.zoom;
+  if (sx > 40 && sx < VW - 40 && sy > 40 && sy < VH - 40) return;
+  let ex = clamp(sx, 70, VW - 70);
+  const ey = clamp(sy, 190, VH - 130);
+  if (ey < 330) ex = Math.min(ex, VW - 420); /* keep clear of the minimap */
+  const a = Math.atan2(sy - VH / 2, sx - VW / 2);
+  ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+  ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = 'rgba(18,30,46,0.8)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(-18, -22); ctx.lineTo(-8, 0); ctx.lineTo(-18, 22); ctx.closePath();
+  ctx.fill(); ctx.stroke(); ctx.restore();
+  label(ex, ey + 46, Math.round(dist(S.player.x, S.player.y, target.x, target.y) / 10) + 'm', 20, '#ffd23f');
 }
 
 /* ---- screenshot presets: real scenes of this same game, paused ------- */
