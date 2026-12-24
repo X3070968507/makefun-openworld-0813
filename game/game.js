@@ -88,7 +88,7 @@ function scatter(list, n, x0, x1, y0, y1, make) {
 scatter(houses, 26, 1180, 1960, 820, 1560, (x, y) => ({ x, y, w: rr(64, 104), h: rr(52, 80), roof: pick(ROOFS), wall: pick(['#fdf2d8', '#f7e3c3', '#eaf2f8', '#fdecea']) }));
 scatter(houses, 40, 300, 900, 1500, 1750, (x, y) => ({ x, y, w: rr(58, 92), h: rr(48, 72), roof: pick(ROOFS), wall: pick(['#fdf2d8', '#d6eaf8', '#fdecea']) }));
 scatter(trees, 150, 80, 1900, 80, 2300, (x, y) => ({ x, y, s: rr(0.75, 1.5), pine: x < 1250 && y < 950 || rnd() < 0.3, hue: pick(['#1e8449', '#229954', '#27ae60', '#196f3d', '#b7950b']) }));
-scatter(trees, 210, 220, 3120, 60, 2320, (x, y) => ({ x, y, s: rr(0.7, 1.4), pine: rnd() < 0.45, hue: pick(['#1e8449', '#229954', '#27ae60', '#7d6608']) }));
+scatter(trees, 190, 220, 2180, 60, 2320, (x, y) => ({ x, y, s: rr(0.7, 1.4), pine: rnd() < 0.45, hue: pick(['#1e8449', '#229954', '#27ae60', '#7d6608']) }));
 scatter(rocks, 46, 2250, 3150, 80, 900, (x, y) => ({ x, y, s: rr(16, 52) }));
 scatter(cacti, 42, 2320, 3140, 1380, 2320, (x, y) => ({ x, y, s: rr(0.7, 1.4) }));
 for (let i = 0; i < 260; i++) {
@@ -97,7 +97,7 @@ for (let i = 0; i < 260; i++) {
 }
 for (let i = 0; i < 12; i++) {
   const a = (i / 12) * Math.PI * 2;
-  stalls.push({ x: 1560 + Math.cos(a) * rr(150, 240), y: 1180 + Math.sin(a) * rr(130, 200), c: pick(ROOFS) });
+  stalls.push({ x: 1560 + Math.cos(a) * rr(150, 240), y: 1180 + Math.sin(a) * rr(130, 200), c: pick(ROOFS), fruit: pick(['#f39c12', '#e74c3c', '#27ae60', '#8e44ad']) });
 }
 const peaks = [];
 for (let i = 0; i < 26; i++) peaks.push({ x: rr(2280, 3160), y: rr(40, 820), s: rr(90, 210) });
@@ -222,6 +222,10 @@ function update(dt) {
     if (n.t <= 0) { n.t = rr(2, 5); n.tx = n.hx + rr(-280, 280); n.ty = n.hy + rr(-220, 220); }
     const d = dist(n.x, n.y, n.tx, n.ty);
     if (d > 8) { n.x += (n.tx - n.x) / d * 55 * dt; n.y += (n.ty - n.y) / d * 55 * dt; n.ph += dt * 8; }
+  }
+  for (const n of npcs) { /* villagers skirt the market fountain */
+    const fd = dist(n.x, n.y, 1560, 1180);
+    if (fd < 78 && fd > 0) { n.x = 1560 + (n.x - 1560) / fd * 78; n.y = 1180 + (n.y - 1180) / fd * 78; }
   }
   const q = QUESTS[S.quest];
   if (q) {
@@ -456,12 +460,12 @@ function drawLandmarks() {
     shadow(st.x, st.y + 30, 52, 12);
     ctx.fillStyle = '#8a5a33'; ctx.fillRect(st.x - 44, st.y - 6, 88, 40);
     for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : st.c; ctx.fillRect(st.x - 52 + i * 21, st.y - 44, 21, 40); }
-    ctx.fillStyle = pick(['#f39c12', '#e74c3c', '#27ae60']);
+    ctx.fillStyle = st.fruit;
     for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(st.x - 30 + i * 15, st.y + 8, 7, 0, 7); ctx.fill(); }
   }
   const mk = lm('market');
-  ctx.fillStyle = '#aebfd0'; ctx.beginPath(); ctx.arc(mk.x, mk.y, 74, 0, 7); ctx.fill();
-  ctx.fillStyle = '#4db2e8'; ctx.beginPath(); ctx.arc(mk.x, mk.y, 60, 0, 7); ctx.fill();
+  ctx.fillStyle = '#aebfd0'; ctx.beginPath(); ctx.arc(mk.x, mk.y, 56, 0, 7); ctx.fill();
+  ctx.fillStyle = '#4db2e8'; ctx.beginPath(); ctx.arc(mk.x, mk.y, 44, 0, 7); ctx.fill();
   ctx.fillStyle = '#dfe9f2'; ctx.fillRect(mk.x - 10, mk.y - 66, 20, 66);
   ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 4;
   for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(mk.x, mk.y - 66); ctx.quadraticCurveTo(mk.x + i * 22, mk.y - 96, mk.x + i * 30, mk.y - 12); ctx.stroke(); }
@@ -628,6 +632,19 @@ function drawPerson(x, y, coat, face, walk, moving, hero) {
   ctx.beginPath(); ctx.arc(x + 5 * face, y - 48 - bob, 2.4, 0, 7); ctx.fill();
 }
 
+/* The golden guide, redrawn above houses and trees so it always reads. */
+function drawRouteOverlay() {
+  const q = QUESTS[S.quest];
+  if (!q || S.won) return;
+  const target = lm(q.at), p = S.player;
+  ctx.strokeStyle = 'rgba(255,210,63,0.9)'; ctx.lineWidth = 7; ctx.setLineDash([30, 22]);
+  ctx.lineDashOffset = -S.t * 90; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(target.x, target.y); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(target.x, target.y, 62 + Math.sin(S.t * 4) * 12, 0, 7); ctx.stroke();
+}
+
 /* ---- HUD + minimap --------------------------------------------------- */
 function fmtTime(s) { return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
 function drawHUD() {
@@ -687,10 +704,14 @@ function drawHUD() {
   for (const l of LANDMARKS) {
     ctx.fillStyle = '#c0392b';
     ctx.beginPath(); ctx.arc(sx(l.x), sy(l.y), 4.5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff8e6';
-    ctx.fillText(l.name.replace('Gullspire ', '').replace('Brinehaven ', '').replace('Marigold ', '')
+    ctx.strokeStyle = 'rgba(18,30,46,0.85)'; ctx.lineWidth = 3;
+    const shortName = l.name.replace('Gullspire ', '').replace('Brinehaven ', '').replace('Marigold ', '')
       .replace('Wheatwind ', '').replace('Elderpine ', '').replace('Thornkeep ', '')
-      .replace('Frostcap ', '').replace('Sunken ', ''), sx(l.x), sy(l.y) - 8);
+      .replace('Frostcap ', '').replace('Sunken ', '');
+    const dy = l.id === 'clock' ? -14 : l.id === 'market' ? 18 : l.id === 'bridge' ? -14 : -8;
+    ctx.strokeText(shortName, sx(l.x), sy(l.y) + dy);
+    ctx.fillStyle = '#fff8e6';
+    ctx.fillText(shortName, sx(l.x), sy(l.y) + dy);
   }
   ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(sx(S.player.x), sy(S.player.y), 7, 0, 7); ctx.fill(); ctx.stroke();
@@ -737,6 +758,7 @@ function render() {
   const sorted = [...houses.filter(vis).map(h => ({ y: h.y, f: () => drawHouse(h) })),
                   ...trees.filter(vis).map(t => ({ y: t.y, f: () => drawTree(t) }))];
   sorted.sort((a, b) => a.y - b.y).forEach(o => o.f());
+  drawRouteOverlay();
   if (S.vehicle !== 'boat') drawBoat(S.boat.x, S.boat.y, S.boat.a, '#2471a3', true);
   if (S.vehicle !== 'cart') drawCart(S.cart.x, S.cart.y, S.cart.a);
   for (const n of npcs) if (vis(n)) drawPerson(n.x, n.y, n.c, 1, n.ph, true, false);
@@ -804,7 +826,7 @@ function applyShot(n) {
     S.cart.x = 1500; S.cart.y = 640; S.cart.a = -1.2; S.vehicle = 'cart';
     say('Beacon lit at Gullspire — ride north to Frostcap');
   } else if (n === '4') { /* desert ruins delivery, boat route done, near win */
-    S.player.x = 2620; S.player.y = 1720; S.quest = 5; S.carrying = true; S.coins = 24;
+    S.player.x = 2620; S.player.y = 1720; S.quest = 5; S.carrying = true; S.coins = 18;
     S.cart.x = 2620; S.cart.y = 1720; S.cart.a = 0.7; S.vehicle = 'cart'; S.zoom = 0.92;
     say('Deliver the last parcel to the Sunken Ruins');
   }
